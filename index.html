@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Polaroid Gram</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&family=Gaegu&family=Noto+Sans+KR:wght@400;700&family=Song+Myung&family=Black+Han+Sans&family=Jua&family=Yeon+Sung&family=Do+Hyeon&display=swap" rel="stylesheet">
+    <style>
+        body {
+            background-color: #f3f4f6;
+            font-family: 'Noto Sans KR', sans-serif;
+            touch-action: manipulation;
+        }
+        #preview-canvas {
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            object-fit: cover;
+            background-color: #000;
+        }
+        .filter-tab {
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 0.875rem;
+            font-weight: 600;
+            color: #6b7280;
+            background: #fff;
+            border: 1px solid #e5e7eb;
+            white-space: nowrap;
+            transition: all 0.2s ease;
+        }
+        .filter-tab.active {
+            background: #1f2937;
+            color: #fff;
+            border-color: #1f2937;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        .nav-bar {
+            border-bottom: 1px solid #e5e7eb;
+            background: white;
+            position: sticky;
+            top: 0;
+            z-index: 50;
+        }
+        #text-input {
+            border: none;
+            resize: none;
+            width: 100%;
+            outline: none;
+            background: transparent;
+        }
+        #loading-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(255,255,255,0.8);
+            z-index: 100;
+            justify-content: center;
+            align-items: center;
+        }
+        /* Font Option Styling */
+        option[style*="Nanum Pen Script"] { font-family: 'Nanum Pen Script'; }
+        option[style*="Gaegu"] { font-family: 'Gaegu'; }
+        option[style*="Song Myung"] { font-family: 'Song Myung'; }
+        option[style*="Black Han Sans"] { font-family: 'Black Han Sans'; }
+        option[style*="Jua"] { font-family: 'Jua'; }
+        option[style*="Yeon Sung"] { font-family: 'Yeon Sung'; }
+        option[style*="Do Hyeon"] { font-family: 'Do Hyeon'; }
+
+        .align-btn {
+            flex: 1;
+            padding: 6px;
+            border: 1px solid #e5e7eb;
+            background: white;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        .align-btn.active {
+            background: #3b82f6;
+            color: white;
+            border-color: #3b82f6;
+        }
+        .align-btn:first-child { border-radius: 6px 0 0 6px; }
+        .align-btn:last-child { border-radius: 0 6px 6px 0; }
+    </style>
+</head>
+<body class="flex flex-col items-center pb-20">
+
+    <div id="loading-overlay" class="flex flex-col">
+        <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mb-4"></div>
+        <p class="text-sm font-medium text-gray-600">처리 중...</p>
+    </div>
+
+    <header class="nav-bar w-full max-w-[540px] px-4 py-3 flex justify-between items-center shadow-sm">
+        <h1 class="text-xl font-black text-gray-800 tracking-tighter">POLAROID<span class="text-blue-500">GRAM</span></h1>
+        <button id="save-btn" class="bg-blue-500 text-white px-4 py-1.5 rounded-full text-sm font-bold hover:bg-blue-600">저장</button>
+    </header>
+
+    <main class="w-full max-w-[540px] p-4 space-y-6">
+        
+        <!-- Photo Preview Area -->
+        <section id="capture-section" class="space-y-4">
+            <div class="relative overflow-hidden rounded-xl bg-white p-3 shadow-md border border-gray-200">
+                <video id="camera-feed" autoplay playsinline muted class="hidden"></video>
+                <canvas id="preview-canvas" class="rounded-lg shadow-inner"></canvas>
+                <div id="upload-placeholder" class="absolute inset-0 flex flex-col items-center justify-center text-gray-400 bg-gray-50 m-3 rounded-lg">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 mb-2 opacity-20" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                    </svg>
+                    <p class="text-sm font-medium">사진을 불러오거나 촬영하세요</p>
+                </div>
+            </div>
+
+            <div class="flex gap-2">
+                <button id="camera-start-btn" class="flex-1 bg-gray-800 text-white py-3 rounded-xl font-bold text-sm shadow-sm">카메라 실행</button>
+                <button id="shutter-btn" class="hidden flex-1 bg-red-500 text-white py-3 rounded-xl font-bold text-sm shadow-sm animate-pulse">사진 촬영</button>
+                <input type="file" id="file-input" accept="image/*" class="hidden">
+                <button onclick="document.getElementById('file-input').click()" class="flex-1 border border-gray-300 py-3 rounded-xl font-bold bg-white text-gray-700 text-sm shadow-sm">갤러리 열기</button>
+            </div>
+        </section>
+
+        <!-- Effect Tabs -->
+        <section class="space-y-2">
+            <h2 class="text-xs font-bold text-gray-400 uppercase ml-1">사진 효과</h2>
+            <div class="flex space-x-2 overflow-x-auto pb-2 scrollbar-hide px-1" id="filter-tabs">
+                <button class="filter-tab active" data-filter="none">원본</button>
+                <button class="filter-tab" data-filter="sketch">스케치</button>
+                <button class="filter-tab" data-filter="sepia">감성 세피아</button>
+                <button class="filter-tab" data-filter="contrast">강한 대비</button>
+                <button class="filter-tab" data-filter="blur">몽환적인 흐림</button>
+            </div>
+        </section>
+
+        <!-- Typography Section -->
+        <section class="space-y-4 bg-white p-5 rounded-2xl border border-gray-200 shadow-sm">
+            <div class="grid grid-cols-2 gap-3">
+                <div class="space-y-1.5">
+                    <label class="text-[10px] font-bold text-gray-400 uppercase tracking-tight">폰트 선택</label>
+                    <select id="font-select" class="w-full text-sm border border-gray-100 bg-gray-50 px-3 py-2 rounded-lg font-medium outline-none focus:ring-2 focus:ring-blue-100">
+                        <option value="'Nanum Pen Script', cursive" style="font-family: 'Nanum Pen Script'">나눔 손글씨</option>
+                        <option value="'Gaegu', cursive" style="font-family: 'Gaegu'">귀여운 개구체</option>
+                        <option value="'Song Myung', serif" style="font-family: 'Song Myung'">클래식 명조</option>
+                        <option value="'Black Han Sans', sans-serif" style="font-family: 'Black Han Sans'">강력한 블랙</option>
+                        <option value="'Jua', sans-serif" style="font-family: 'Jua'">부드러운 주아</option>
+                        <option value="'Yeon Sung', cursive" style="font-family: 'Yeon Sung'">붓글씨 연성</option>
+                        <option value="'Do Hyeon', sans-serif" style="font-family: 'Do Hyeon'">도현체</option>
+                        <option value="'Noto Sans KR', sans-serif" style="font-family: 'Noto Sans KR'">깔끔 고딕</option>
+                    </select>
+                </div>
+                <div class="space-y-1.5">
+                    <label class="text-[10px] font-bold text-gray-400 uppercase tracking-tight">문구 정렬</label>
+                    <div class="flex" id="align-options">
+                        <button class="align-btn active" data-align="center">중앙</button>
+                        <button class="align-btn" data-align="left">좌</button>
+                        <button class="align-btn" data-align="right">우</button>
+                        <button class="align-btn" data-align="justify">양쪽</button>
+                    </div>
+                </div>
+            </div>
+
+            <textarea id="text-input" rows="3" placeholder="여기에 추억을 기록하세요..." class="text-lg leading-relaxed text-gray-800 p-4 bg-gray-50 rounded-xl text-center focus:bg-blue-50 transition-colors"></textarea>
+        </section>
+
+    </main>
+
+    <canvas id="export-canvas" style="display:none;"></canvas>
+
+    <script>
+        const video = document.getElementById('camera-feed');
+        const previewCanvas = document.getElementById('preview-canvas');
+        const ctx = previewCanvas.getContext('2d', { willReadFrequently: true });
+        const exportCanvas = document.getElementById('export-canvas');
+        const exportCtx = exportCanvas.getContext('2d');
+        const cameraStartBtn = document.getElementById('camera-start-btn');
+        const shutterBtn = document.getElementById('shutter-btn');
+        const fileInput = document.getElementById('file-input');
+        const filterTabs = document.querySelectorAll('.filter-tab');
+        const textInput = document.getElementById('text-input');
+        const fontSelect = document.getElementById('font-select');
+        const alignBtns = document.querySelectorAll('.align-btn');
+        const saveBtn = document.getElementById('save-btn');
+        const placeholder = document.getElementById('upload-placeholder');
+        const loadingOverlay = document.getElementById('loading-overlay');
+
+        let originalImage = null;
+        let currentFilter = 'none';
+        let currentAlign = 'center';
+        let stream = null;
+        let isCameraActive = false;
+
+        previewCanvas.width = 1080;
+        previewCanvas.height = 1080;
+
+        // Camera Management
+        async function startCamera() {
+            loadingOverlay.style.display = 'flex';
+            try {
+                const constraints = {
+                    video: { facingMode: 'user', width: { ideal: 1080 }, height: { ideal: 1080 } },
+                    audio: false
+                };
+                stream = await navigator.mediaDevices.getUserMedia(constraints);
+                video.srcObject = stream;
+                video.onloadedmetadata = () => {
+                    video.play();
+                    placeholder.classList.add('hidden');
+                    isCameraActive = true;
+                    cameraStartBtn.classList.add('hidden');
+                    shutterBtn.classList.remove('hidden');
+                    loadingOverlay.style.display = 'none';
+                    requestAnimationFrame(drawVideoToCanvas);
+                };
+            } catch (err) {
+                loadingOverlay.style.display = 'none';
+                alert("카메라를 실행할 수 없습니다.");
+            }
+        }
+
+        function drawVideoToCanvas() {
+            if (!isCameraActive) return;
+            const size = Math.min(video.videoWidth, video.videoHeight);
+            const x = (video.videoWidth - size) / 2;
+            const y = (video.videoHeight - size) / 2;
+            
+            ctx.drawImage(video, x, y, size, size, 0, 0, 1080, 1080);
+            applyFilterToCanvas(ctx, 0, 0, 1080, 1080);
+            drawAnalogDate(ctx, 1080, 1080);
+            requestAnimationFrame(drawVideoToCanvas);
+        }
+
+        function drawAnalogDate(context, width, height) {
+            const now = new Date();
+            const dateStr = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}`;
+            
+            context.save();
+            context.font = "italic 46px 'Courier New', monospace";
+            context.fillStyle = "rgba(255, 130, 40, 0.9)"; // Vintage orange
+            context.shadowColor = "rgba(255, 60, 0, 0.4)";
+            context.shadowBlur = 6;
+            context.textAlign = "right";
+            context.fillText(dateStr, width - 60, height - 60);
+            context.restore();
+        }
+
+        cameraStartBtn.addEventListener('click', startCamera);
+
+        shutterBtn.addEventListener('click', () => {
+            if (isCameraActive) {
+                isCameraActive = false;
+                originalImage = new Image();
+                originalImage.src = previewCanvas.toDataURL('image/jpeg');
+                originalImage.onload = () => {
+                    if(stream) stream.getTracks().forEach(track => track.stop());
+                    shutterBtn.classList.add('hidden');
+                    cameraStartBtn.textContent = "새로 촬영하기";
+                    cameraStartBtn.classList.remove('hidden');
+                    render();
+                };
+            }
+        });
+
+        // Gallery Upload
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            loadingOverlay.style.display = 'flex';
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const img = new Image();
+                img.onload = () => {
+                    originalImage = img;
+                    isCameraActive = false;
+                    placeholder.classList.add('hidden');
+                    cameraStartBtn.textContent = "다른 사진 선택";
+                    shutterBtn.classList.add('hidden');
+                    cameraStartBtn.classList.remove('hidden');
+                    render();
+                    loadingOverlay.style.display = 'none';
+                };
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        // Effect Tab Handlers
+        filterTabs.forEach(tab => {
+            tab.addEventListener('click', () => {
+                filterTabs.forEach(t => t.classList.remove('active'));
+                tab.classList.add('active');
+                currentFilter = tab.dataset.filter;
+                render();
+            });
+        });
+
+        // Alignment Handlers
+        alignBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                alignBtns.forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentAlign = btn.dataset.align;
+                textInput.style.textAlign = currentAlign === 'justify' ? 'left' : currentAlign;
+                render();
+            });
+        });
+
+        function render() {
+            if (!originalImage || isCameraActive) return;
+            const size = Math.min(originalImage.width, originalImage.height);
+            const x = (originalImage.width - size) / 2;
+            const y = (originalImage.height - size) / 2;
+            ctx.clearRect(0, 0, 1080, 1080);
+            ctx.drawImage(originalImage, x, y, size, size, 0, 0, 1080, 1080);
+            applyFilterToCanvas(ctx, 0, 0, 1080, 1080);
+            drawAnalogDate(ctx, 1080, 1080);
+        }
+
+        function applyFilterToCanvas(context, x, y, w, h) {
+            if (currentFilter === 'none') return;
+            
+            // Blur uses Canvas Filter Engine
+            if (currentFilter === 'blur') {
+                const tempCanvas = document.createElement('canvas');
+                tempCanvas.width = w;
+                tempCanvas.height = h;
+                const tempCtx = tempCanvas.getContext('2d');
+                tempCtx.filter = 'blur(12px) brightness(1.1)';
+                tempCtx.drawImage(previewCanvas, x, y, w, h, 0, 0, w, h);
+                context.drawImage(tempCanvas, 0, 0);
+                return;
+            }
+
+            const imageData = context.getImageData(x, y, w, h);
+            const data = imageData.data;
+
+            for (let i = 0; i < data.length; i += 4) {
+                let r = data[i], g = data[i + 1], b = data[i + 2];
+
+                if (currentFilter === 'sketch') {
+                    const avg = (r + g + b) / 3;
+                    const val = avg > 120 ? 250 : 60;
+                    data[i] = data[i+1] = data[i+2] = val;
+                } else if (currentFilter === 'sepia') {
+                    data[i] = (r * 0.393) + (g * 0.769) + (b * 0.189);
+                    data[i+1] = (r * 0.349) + (g * 0.686) + (b * 0.168);
+                    data[i+2] = (r * 0.272) + (g * 0.534) + (b * 0.131);
+                } else if (currentFilter === 'contrast') {
+                    const contrastVal = 60; // Strong contrast
+                    const factor = (259 * (contrastVal + 255)) / (255 * (259 - contrastVal));
+                    data[i] = factor * (r - 128) + 128;
+                    data[i+1] = factor * (g - 128) + 128;
+                    data[i+2] = factor * (b - 128) + 128;
+                }
+            }
+            context.putImageData(imageData, x, y);
+        }
+
+        fontSelect.addEventListener('change', () => {
+            textInput.style.fontFamily = fontSelect.value;
+            render();
+        });
+
+        textInput.addEventListener('input', render);
+
+        // Export & Save Logic
+        saveBtn.addEventListener('click', () => {
+            if (!originalImage && !isCameraActive) {
+                alert("사진을 촬영하거나 업로드해 주세요.");
+                return;
+            }
+            
+            if (isCameraActive) {
+                shutterBtn.click();
+                setTimeout(() => saveBtn.click(), 500);
+                return;
+            }
+
+            const width = 600;
+            const photoPadding = 35;
+            const photoSize = width - (photoPadding * 2);
+            const font = fontSelect.value;
+            
+            exportCtx.font = `28px ${font}`;
+            const lines = getLines(exportCtx, textInput.value, photoSize);
+            const lineHeight = 40;
+            const textSectionHeight = Math.max(160, lines.length * lineHeight + 100);
+            const finalHeight = photoPadding + photoSize + textSectionHeight;
+            
+            exportCanvas.width = width;
+            exportCanvas.height = finalHeight;
+
+            // Background White
+            exportCtx.fillStyle = "#ffffff";
+            exportCtx.fillRect(0, 0, width, finalHeight);
+
+            // Photo Area Rendering
+            exportCtx.drawImage(previewCanvas, photoPadding, photoPadding, photoSize, photoSize);
+
+            // Text Rendering with alignment logic
+            exportCtx.fillStyle = "#1a1a1a";
+            exportCtx.font = `28px ${font}`;
+            exportCtx.textBaseline = "top";
+            
+            const startY = photoPadding + photoSize + 55;
+            
+            lines.forEach((line, index) => {
+                let xPos = width / 2;
+                exportCtx.textAlign = "center";
+
+                if (currentAlign === 'left') {
+                    xPos = photoPadding;
+                    exportCtx.textAlign = "left";
+                } else if (currentAlign === 'right') {
+                    xPos = width - photoPadding;
+                    exportCtx.textAlign = "right";
+                } else if (currentAlign === 'justify') {
+                    xPos = photoPadding;
+                    exportCtx.textAlign = "left";
+                    if (index < lines.length - 1 && line.includes(' ')) {
+                        const words = line.split(' ');
+                        const totalWordsWidth = words.reduce((acc, w) => acc + exportCtx.measureText(w).width, 0);
+                        const spaceWidth = (photoSize - totalWordsWidth) / (words.length - 1);
+                        let currentX = xPos;
+                        words.forEach((word) => {
+                            exportCtx.fillText(word, currentX, startY + (index * lineHeight));
+                            currentX += exportCtx.measureText(word).width + spaceWidth;
+                        });
+                        return;
+                    }
+                }
+                exportCtx.fillText(line, xPos, startY + (index * lineHeight));
+            });
+
+            // BLACK OUTER FRAME
+            exportCtx.strokeStyle = "#000000";
+            exportCtx.lineWidth = 4;
+            exportCtx.strokeRect(0, 0, width, finalHeight);
+
+            // File Download
+            const link = document.createElement('a');
+            link.download = `polaroid_gram_${Date.now()}.jpg`;
+            link.href = exportCanvas.toDataURL('image/jpeg', 0.95);
+            link.click();
+        });
+
+        // Helper to wrap text
+        function getLines(ctx, text, maxWidth) {
+            if(!text) return [];
+            const paragraphs = text.split("\n");
+            const allLines = [];
+
+            paragraphs.forEach(p => {
+                if(p.trim() === "") {
+                    allLines.push("");
+                    return;
+                }
+                const chars = p.split("");
+                let currentLine = "";
+                for (let i = 0; i < chars.length; i++) {
+                    const char = chars[i];
+                    const testLine = currentLine + char;
+                    if (ctx.measureText(testLine).width > maxWidth && currentLine !== "") {
+                        allLines.push(currentLine);
+                        currentLine = char;
+                    } else {
+                        currentLine = testLine;
+                    }
+                }
+                allLines.push(currentLine);
+            });
+            return allLines;
+        }
+    </script>
+</body>
+</html>
